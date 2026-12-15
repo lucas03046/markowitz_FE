@@ -1,0 +1,112 @@
+/*
+ * Mirrors the base styles the canvas host applies around a Page, so the
+ * prototype renders the same standalone as on its published Page:
+ * universal margin/padding reset + border-box, base font size/line height,
+ * scrollbar gutter, 16px body gutter, and the 72rem (1152px) centred column.
+ */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+}
+html {
+  scrollbar-gutter: stable;
+}
+html,
+body,
+#root {
+  min-height: 100vh;
+  background: #fcfcfc;
+}
+html,
+body {
+  overflow-x: clip;
+}
+body {
+  color: #141414;
+  color-scheme: light;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.385;
+  padding: 16px;
+}
+#root {
+  max-width: 72rem;
+  width: 100%;
+  margin: 0 auto;
+  position: relative;
+}
+@media (prefers-color-scheme: dark) {
+  html,
+  body,
+  #root {
+    background: #070707;
+  }
+  body {
+    color: #fcfcfc;
+    color-scheme: dark;
+  }
+}
+
+/*
+ * The canvas host also recolours certain neutral surfaces of the Page to its
+ * own greys (it tags them data-grok-adapt-bg / -border at runtime). Mirrored
+ * here by selector so the standalone build matches the published Page.
+ */
+.mkz-root.mkz-outer,
+.mkz-nav,
+.mkz-wallet,
+.mkz-seg.mkz-pv,
+.mkz-tile.mkz-viewtile,
+.mkz-seg.mkz-seg44 {
+  background-color: #f7f7f7 !important;
+}
+.mkz-hero.mkz-vc {
+  background-color: #fcfcfc !important;
+}
+.mkz-nav,
+.mkz-menu,
+.mkz-hero.mkz-vc {
+  border-color: rgba(20, 20, 20, 0.15) !important;
+}
+@media (prefers-color-scheme: dark) {
+  .mkz-root.mkz-outer,
+  .mkz-wallet,
+  .mkz-seg.mkz-seg44 {
+    background-color: #111111 !important;
+  }
+  .mkz-nav,
+  .mkz-hero.mkz-vc,
+  .mkz-seg.mkz-pv,
+  .mkz-tile.mkz-viewtile {
+    background-color: #070707 !important;
+  }
+  .mkz-hero.mkz-vc {
+    color: #fcfcfc !important;
+  }
+  .mkz-nav,
+  .mkz-menu,
+  .mkz-hero.mkz-vc {
+    border-color: rgba(252, 252, 252, 0.15) !important;
+  }
+}
+
+/* Wider host gutter from 480px up (the host sets 24px 32px there). */
+@media (min-width: 480px) {
+  body {
+    padding: 24px 32px;
+  }
+}
+
+/* Mobile sticky Deposit/Withdraw bar, same host recolouring. */
+.mkz-sticky {
+  background-color: #f7f7f7 !important;
+  border-top-color: rgba(20, 20, 20, 0.15) !important;
+}
+@media (prefers-color-scheme: dark) {
+  .mkz-sticky {
+    background-color: #070707 !important;
+    border-top-color: rgba(252, 252, 252, 0.15) !important;
+  }
+}
