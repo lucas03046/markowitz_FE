@@ -345,19 +345,19 @@ function Detail({ a, onBack, onGo, upC, downC, ctx }: { a: Asset; onBack: () => 
   );
 }
 
-function App() {
+function App({ openTicker = null, fromPortfolio = false, onBackToPortfolio }: { openTicker?: string | null; fromPortfolio?: boolean; onBackToPortfolio?: () => void } = {}) {
   const theme = useGrokTheme();
   const dark = theme.kind === "dark";
   const upC = dark ? "#8fb0f0" : "#2b4c8c";
   const downC = dark ? "#e8c766" : "#8a6100";
   const [period, setPeriod] = useState<Period>("24h");
   const [q, setQ] = useState("");
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(openTicker && ASSETS.some((a) => a.s === openTicker) ? openTicker : null);
   const top = useRef<HTMLDivElement>(null);
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const origin = useRef<{ key: string; y: number } | null>(null);
   const open = (s: string, key: string) => { if (!sel) origin.current = { key, y: window.scrollY }; setSel(s); };
-  const close = () => setSel(null);
+  const close = () => { if (fromPortfolio && onBackToPortfolio) { onBackToPortfolio(); return; } setSel(null); };
   useEffect(() => {
     if (sel) { top.current?.scrollIntoView({ block: "start" }); return; }
     const o = origin.current; if (!o) return;
@@ -398,8 +398,14 @@ function App() {
         </nav>
 
         <main>
-        {cur ? <Detail key={cur.s} a={cur} onBack={close} onGo={(s: string) => setSel(s)} upC={upC} downC={downC} /> : (
+        {cur ? <Detail key={cur.s} a={cur} onBack={close} onGo={(s: string) => setSel(s)} upC={upC} downC={downC} ctx={fromPortfolio ? { label: "Portfolio", list: ASSETS } : undefined} /> : (
           <>
+            {fromPortfolio && onBackToPortfolio ? (
+              <button type="button" className="mk-back" onClick={onBackToPortfolio} aria-label="Back to portfolio">
+                <svg width={18} height={18} viewBox="0 0 18 18" aria-hidden="true"><path d="M11 3.5L5.5 9l5.5 5.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></svg>
+                <span>Portfolio</span>
+              </button>
+            ) : null}
             <h1 className="mk-sr">Assets</h1>
             <section aria-label="Moving today">
               <div className="mk-movers">
@@ -1389,7 +1395,7 @@ const keyAct = (fn: () => void) => (e: KeyboardEvent) => {
 };
 
 type Range = "1D" | "1W" | "1M" | "1Y" | "Max";
-type Dim = "Asset" | "Asset class" | "Region" | "Sector";
+type Dim = "Asset" | "Asset class";
 type Tab = "Portfolio" | "Cash";
 type Filter = "All" | "Portfolio" | "Cash";
 
@@ -1404,16 +1410,66 @@ type Holding = {
   chg: Record<Range, number>;
 };
 
-const HOLDINGS: Holding[] = [
+const ZERO_CHG: Record<Range, number> = { "1D": 0, "1W": 0, "1M": 0, "1Y": 0, Max: 0 };
+const INITIAL_HOLDINGS: Holding[] = [
   { id: "SOL", name: "Solana", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets", target: 20, actual: 22.4, chg: { "1D": 1.8, "1W": 4.2, "1M": 6.5, "1Y": 38.0, Max: 61.0 } },
   { id: "BTC", name: "Bitcoin", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets", target: 20, actual: 18.1, chg: { "1D": 0.6, "1W": 1.9, "1M": 3.1, "1Y": 24.0, Max: 52.0 } },
   { id: "ETH", name: "Ether", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets", target: 12, actual: 12.6, chg: { "1D": 1.1, "1W": 2.8, "1M": -2.4, "1Y": 12.0, Max: 19.0 } },
-  { id: "NVDAx", name: "Tokenized NVIDIA", cls: "Tokenized stocks", region: "United States", sector: "Technology", target: 10, actual: 9.8, chg: { "1D": -0.4, "1W": 1.2, "1M": 4.8, "1Y": 32.0, Max: 58.0 } },
-  { id: "AAPLx", name: "Tokenized Apple", cls: "Tokenized stocks", region: "United States", sector: "Technology", target: 6, actual: 6.2, chg: { "1D": 0.2, "1W": 0.8, "1M": 1.9, "1Y": 14.0, Max: 22.0 } },
-  { id: "T-BILL", name: "Tokenized T-bills", cls: "Bonds", region: "United States", sector: "Government debt", target: 15, actual: 14.2, chg: { "1D": 0.0, "1W": 0.1, "1M": 0.3, "1Y": 3.9, Max: 5.6 } },
+  { id: "NVDAx", name: "Tokenized NVIDIA", cls: "Stocks", region: "United States", sector: "Technology", target: 10, actual: 9.8, chg: { "1D": -0.4, "1W": 1.2, "1M": 4.8, "1Y": 32.0, Max: 58.0 } },
+  { id: "AAPLx", name: "Tokenized Apple", cls: "Stocks", region: "United States", sector: "Technology", target: 6, actual: 6.2, chg: { "1D": 0.2, "1W": 0.8, "1M": 1.9, "1Y": 14.0, Max: 22.0 } },
+  { id: "T-BILL", name: "Tokenized T-bills", cls: "Fiat", region: "United States", sector: "Government debt", target: 15, actual: 14.2, chg: { "1D": 0.0, "1W": 0.1, "1M": 0.3, "1Y": 3.9, Max: 5.6 } },
   { id: "GOLD", name: "Tokenized gold", cls: "Commodities", region: "Global", sector: "Gold", target: 10, actual: 9.4, chg: { "1D": 0.3, "1W": -0.5, "1M": 2.2, "1Y": 19.0, Max: 30.0 } },
-  { id: "USDC", name: "USD stablecoin", cls: "Cash", region: "United States", sector: "Cash", target: 7, actual: 7.3, chg: { "1D": 0, "1W": 0, "1M": 0, "1Y": 0, Max: 0 } },
+  { id: "USDC", name: "USD stablecoin", cls: "Fiat", region: "United States", sector: "Cash", target: 7, actual: 7.3, chg: { "1D": 0, "1W": 0, "1M": 0, "1Y": 0, Max: 0 } },
 ];
+const ADDABLE_ASSETS: Omit<Holding, "target" | "actual" | "chg">[] = [
+  { id: "MU", name: "Micron Technology", cls: "Stocks", region: "United States", sector: "Technology" },
+  { id: "SPYx", name: "S&P 500 ETF xStock", cls: "Stocks", region: "United States", sector: "Index" },
+  { id: "QQQx", name: "Nasdaq-100 ETF xStock", cls: "Stocks", region: "United States", sector: "Index" },
+  { id: "ZEC", name: "zCash", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "GOOGLx", name: "Alphabet xStock", cls: "Stocks", region: "United States", sector: "Technology" },
+  { id: "SPCX", name: "SpaceX", cls: "Stocks", region: "United States", sector: "Aerospace" },
+  { id: "AAVE", name: "Aave", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "mSol", name: "Marinade SOL", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "Hype", name: "Hyperliquid", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "RKLB", name: "Rocket Lab", cls: "Stocks", region: "United States", sector: "Aerospace" },
+  { id: "SQQQ", name: "ProShares UltraPro Short QQQ", cls: "Stocks", region: "United States", sector: "Index" },
+  { id: "LINK", name: "Chainlink", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "QUBT", name: "Quantum Computing Inc.", cls: "Stocks", region: "United States", sector: "Technology" },
+  { id: "UNI", name: "Uniswap", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "xORCA", name: "xORCA", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "JUP", name: "Jupiter", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "STONK", name: "StonkFun", cls: "Crypto", region: "Crypto-native", sector: "Crypto assets" },
+  { id: "SGOVx", name: "Treasury Bond ETF xStock", cls: "Fiat", region: "United States", sector: "Government debt" },
+  { id: "SLVx", name: "Silver xStock", cls: "Commodities", region: "Global", sector: "Silver" },
+];
+
+const HOLDING_LOGOS: Record<string, string> = {
+  SOL: "/holding-logos/SOL.webp",
+  BTC: "/holding-logos/BTC.webp",
+  ETH: "/holding-logos/ETH.webp",
+  NVDAx: "/holding-logos/NVDAx.webp",
+  AAPLx: "/holding-logos/AAPLx.png",
+  "T-BILL": "/holding-logos/T-BILL.png",
+  GOLD: "/holding-logos/GOLD.webp",
+  USDC: "/holding-logos/USDC.webp",
+  MU: "/holding-logos/MU.webp",
+  SPYx: "/holding-logos/SPYx.webp",
+  QQQx: "/holding-logos/QQQx.webp",
+  ZEC: "/holding-logos/ZEC.svg",
+  GOOGLx: "/holding-logos/GOOGLx.webp",
+  SPCX: "/holding-logos/SPCX.svg",
+  AAVE: "/holding-logos/AAVE.svg",
+  mSol: "/holding-logos/mSol.webp",
+  Hype: "/holding-logos/Hype.webp",
+  RKLB: "/holding-logos/RKLB.webp",
+  SQQQ: "/holding-logos/SQQQ.webp",
+  LINK: "/holding-logos/LINK.svg",
+  QUBT: "/holding-logos/QUBT.svg",
+  UNI: "/holding-logos/UNI.svg",
+  xORCA: "/holding-logos/xORCA.webp",
+  JUP: "/holding-logos/JUP.webp",
+  STONK: "/holding-logos/STONK.webp",
+};
 
 const PORTFOLIO_TOTAL = 36820.45;
 
@@ -1596,16 +1652,114 @@ const PAYOUTS = [
   { m: "Jun 2026", paid: "Jul 1", avg: 8500, rate: 3.5 },
 ].map((p) => ({ ...p, amt: (p.avg * p.rate) / 100 / 12 }));
 
-type Tx = { id: number; h: number; kinds: Filter[]; title: string; sub: string; amount: number | null; tag: string; transfer?: boolean; flow?: boolean; interest?: boolean };
+type TxAction = "Added" | "Dropped" | "Increased" | "Decreased" | "Deposited" | "Withdrawn" | "Received" | "Bought" | "Sold";
+type TxLeg = { id: string; name: string; action: TxAction; amount: number; fromPct?: number; toPct?: number };
+type Tx = { id: number; h: number; kinds: Filter[]; title: string; sub: string; amount: number | null; tag: string; transfer?: boolean; flow?: boolean; interest?: boolean; note?: string; legs?: TxLeg[] };
 const ACTIVITY: Tx[] = (
   [
-    { h: 72, kinds: ["Portfolio"], title: "Rebalanced", sub: "Solana sold, T-bills bought", amount: null, tag: "Portfolio" },
-    { h: 120, kinds: ["Portfolio"], title: "Fee yield credited", sub: "Trading fees, example", amount: 38.4, tag: "Portfolio" },
-    { h: 168, kinds: ["Cash"], title: "Interest payout", sub: "Nov 2026, accrued daily", amount: PAYOUTS[0].amt, tag: "Cash", interest: true },
-    { h: 169, kinds: ["Portfolio", "Cash"], title: "Auto-invest yield", sub: "Payout moved at target weights", amount: PAYOUTS[0].amt, tag: "Cash \u2192 Portfolio", transfer: true },
-    { h: 336, kinds: ["Portfolio"], title: "Deposit to Portfolio", sub: "Swapped into target weights", amount: 2500, tag: "Portfolio", flow: true },
-    { h: 624, kinds: ["Portfolio"], title: "Fee yield credited", sub: "Trading fees, example", amount: 52.1, tag: "Portfolio" },
-    ...FLOWS.filter((f) => !f.internal).map((f) => ({ h: f.h, kinds: ["Cash"] as Filter[], title: f.title, sub: f.sub, amount: f.a, tag: "Cash", flow: true })),
+    {
+      h: 48, kinds: ["Portfolio"], title: "Withdrawal from Portfolio", sub: "Sold across holdings, sent to wallet", amount: -800, tag: "Portfolio", flow: true,
+      note: "Withdrew $800.00 to the connected wallet. Holdings were sold in proportion to the weights at that time.",
+      legs: [
+        { id: "SOL", name: "Solana", action: "Withdrawn", amount: -179.2 },
+        { id: "BTC", name: "Bitcoin", action: "Withdrawn", amount: -144.8 },
+        { id: "ETH", name: "Ether", action: "Withdrawn", amount: -100.8 },
+        { id: "NVDAx", name: "Tokenized NVIDIA", action: "Withdrawn", amount: -78.4 },
+        { id: "AAPLx", name: "Tokenized Apple", action: "Withdrawn", amount: -49.6 },
+        { id: "T-BILL", name: "Tokenized T-bills", action: "Withdrawn", amount: -113.6 },
+        { id: "GOLD", name: "Tokenized gold", action: "Withdrawn", amount: -75.2 },
+        { id: "USDC", name: "USD stablecoin", action: "Withdrawn", amount: -58.4 },
+      ],
+    },
+    {
+      h: 72, kinds: ["Portfolio"], title: "Rebalanced", sub: "Solana sold, T-bills bought", amount: null, tag: "Portfolio",
+      note: "Traders moved the portfolio back toward the target weights. No cash entered or left.",
+      legs: [
+        { id: "SOL", name: "Solana", action: "Decreased", amount: -1510, fromPct: 24.1, toPct: 20.0 },
+        { id: "T-BILL", name: "Tokenized T-bills", action: "Increased", amount: 810, fromPct: 12.8, toPct: 15.0 },
+        { id: "BTC", name: "Bitcoin", action: "Increased", amount: 515, fromPct: 18.6, toPct: 20.0 },
+        { id: "GOLD", name: "Tokenized gold", action: "Increased", amount: 185, fromPct: 9.1, toPct: 10.0 },
+      ],
+    },
+    {
+      h: 96, kinds: ["Portfolio"], title: "Rewards", sub: "Markowitz rewards, example", amount: 25, tag: "Portfolio",
+      note: "Rewards were credited in USD stablecoin.",
+      legs: [{ id: "USDC", name: "USD stablecoin", action: "Received", amount: 25 }],
+    },
+    {
+      h: 120, kinds: ["Portfolio"], title: "Fee yield credited", sub: "Trading fees, example", amount: 38.4, tag: "Portfolio",
+      note: "Trading-fee yield was credited to USD stablecoin.",
+      legs: [{ id: "USDC", name: "USD stablecoin", action: "Received", amount: 38.4 }],
+    },
+    {
+      h: 168, kinds: ["Portfolio"], title: "Payout", sub: "Nov 2026, accrued daily", amount: PAYOUTS[0].amt, tag: "Portfolio", interest: true,
+      note: "November payout accrued daily and was credited to the portfolio.",
+      legs: [{ id: "USDC", name: "USD stablecoin", action: "Received", amount: PAYOUTS[0].amt }],
+    },
+    {
+      h: 169, kinds: ["Portfolio"], title: "Auto-invest yield", sub: "Payout moved at target weights", amount: PAYOUTS[0].amt, tag: "Portfolio", transfer: true,
+      note: "The payout was moved into the portfolio and split across the target weights.",
+      legs: [
+        { id: "SOL", name: "Solana", action: "Bought", amount: 8.33 },
+        { id: "BTC", name: "Bitcoin", action: "Bought", amount: 8.33 },
+        { id: "ETH", name: "Ether", action: "Bought", amount: 5 },
+        { id: "NVDAx", name: "Tokenized NVIDIA", action: "Bought", amount: 4.17 },
+        { id: "AAPLx", name: "Tokenized Apple", action: "Bought", amount: 2.5 },
+        { id: "T-BILL", name: "Tokenized T-bills", action: "Bought", amount: 6.25 },
+        { id: "GOLD", name: "Tokenized gold", action: "Bought", amount: 4.17 },
+        { id: "USDC", name: "USD stablecoin", action: "Bought", amount: 2.9 },
+      ],
+    },
+    {
+      h: 240, kinds: ["Portfolio"], title: "Rebalanced", sub: "Apple added, silver dropped", amount: null, tag: "Portfolio",
+      note: "A target-weight update added Tokenized Apple and dropped Tokenized Silver.",
+      legs: [
+        { id: "AAPLx", name: "Tokenized Apple", action: "Added", amount: 2180, fromPct: 0, toPct: 6.1 },
+        { id: "SLVx", name: "Tokenized Silver", action: "Dropped", amount: -1420, fromPct: 4.0, toPct: 0 },
+        { id: "NVDAx", name: "Tokenized NVIDIA", action: "Increased", amount: 640, fromPct: 8.2, toPct: 10.1 },
+        { id: "ETH", name: "Ether", action: "Decreased", amount: -1400, fromPct: 16.4, toPct: 12.5 },
+      ],
+    },
+    {
+      h: 336, kinds: ["Portfolio"], title: "Deposit to Portfolio", sub: "Swapped into target weights", amount: 2500, tag: "Portfolio", flow: true,
+      note: "Deposited $2,500.00 from the wallet as USD stablecoin, then swapped into the target weights.",
+      legs: [
+        { id: "USDC", name: "USD stablecoin", action: "Deposited", amount: 2500 },
+        { id: "SOL", name: "Solana", action: "Bought", amount: 500 },
+        { id: "BTC", name: "Bitcoin", action: "Bought", amount: 500 },
+        { id: "ETH", name: "Ether", action: "Bought", amount: 300 },
+        { id: "NVDAx", name: "Tokenized NVIDIA", action: "Bought", amount: 250 },
+        { id: "AAPLx", name: "Tokenized Apple", action: "Bought", amount: 150 },
+        { id: "T-BILL", name: "Tokenized T-bills", action: "Bought", amount: 375 },
+        { id: "GOLD", name: "Tokenized gold", action: "Bought", amount: 250 },
+        { id: "USDC", name: "USD stablecoin", action: "Bought", amount: 175 },
+      ],
+    },
+    {
+      h: 480, kinds: ["Portfolio"], title: "Withdrawal from Portfolio", sub: "USD stablecoin sent to wallet", amount: -1200, tag: "Portfolio", flow: true,
+      note: "Withdrew $1,200.00 in USD stablecoin to the connected wallet.",
+      legs: [{ id: "USDC", name: "USD stablecoin", action: "Withdrawn", amount: -1200 }],
+    },
+    {
+      h: 624, kinds: ["Portfolio"], title: "Fee yield credited", sub: "Trading fees, example", amount: 52.1, tag: "Portfolio",
+      note: "Trading-fee yield was credited to USD stablecoin.",
+      legs: [{ id: "USDC", name: "USD stablecoin", action: "Received", amount: 52.1 }],
+    },
+    {
+      h: 768, kinds: ["Portfolio"], title: "Deposit to Portfolio", sub: "Swapped into target weights", amount: 5000, tag: "Portfolio", flow: true,
+      note: "Deposited $5,000.00 from the wallet as USD stablecoin, then swapped into the target weights.",
+      legs: [
+        { id: "USDC", name: "USD stablecoin", action: "Deposited", amount: 5000 },
+        { id: "SOL", name: "Solana", action: "Bought", amount: 1000 },
+        { id: "BTC", name: "Bitcoin", action: "Bought", amount: 1000 },
+        { id: "ETH", name: "Ether", action: "Bought", amount: 600 },
+        { id: "NVDAx", name: "Tokenized NVIDIA", action: "Bought", amount: 500 },
+        { id: "T-BILL", name: "Tokenized T-bills", action: "Bought", amount: 750 },
+        { id: "GOLD", name: "Tokenized gold", action: "Bought", amount: 500 },
+        { id: "USDC", name: "USD stablecoin", action: "Bought", amount: 350 },
+        { id: "SLVx", name: "Tokenized Silver", action: "Bought", amount: 300 },
+      ],
+    },
   ] as Omit<Tx, "id">[]
 )
   .sort((x, y) => x.h - y.h)
@@ -1688,7 +1842,7 @@ function Btn({ label, onClick, primary, dark, disabled, describedBy }: { label: 
         minHeight: 44,
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.45 : 1,
-        borderRadius: 12,
+        borderRadius: 2,
         padding: "12px 18px",
         fontFamily: F.body,
         fontSize: 14,
@@ -1725,13 +1879,53 @@ function Logo() {
   return <div style={{ width: 30, height: 30, borderRadius: 8, background: C.blue, color: C.onBlue, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: F.head, fontSize: 20, fontWeight: 500, lineHeight: 1 }}>M</div>;
 }
 
+function HoldingLogo({ id, name, size }: { id: string; name: string; size: number }) {
+  const src = HOLDING_LOGOS[id];
+  const [bad, setBad] = useState(false);
+  if (!src || bad) {
+    return (
+      <span aria-hidden="true" style={{ width: size, height: size, borderRadius: 999, background: C.linen, color: C.grey, display: "inline-flex", alignItems: "center", justifyContent: "center", fontFamily: F.mono, fontSize: Math.round(size * 0.38), fontWeight: 600, flex: "0 0 auto" }}>
+        {name.slice(0, 2).toUpperCase()}
+      </span>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      onError={() => setBad(true)}
+      style={{ width: size, height: size, borderRadius: 999, objectFit: "cover", flex: "0 0 auto", background: C.white, boxShadow: "0 0 0 1px " + C.stone }}
+    />
+  );
+}
 
-function App() {
+function AirdropMark({ size }: { size: number }) {
+  const cells: [number, number][] = [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [1, 1], [2, 2], [3, 1], [4, 0], [4, 1], [4, 2], [4, 3], [4, 4]];
+  const gold = C.ochre;
+  return (
+    <svg width={size} height={size} viewBox="0 0 25 25" aria-hidden="true">
+      {cells.map(([x, y], i) => (
+        <rect key={i} x={x * 5 + 0.5} y={y * 5 + 0.5} width={4} height={4} rx={0.5} fill={gold} />
+      ))}
+    </svg>
+  );
+}
+
+
+function App({ onOpenAsset }: { onOpenAsset?: (holdingId: string) => void } = {}) {
   const [tab, setTab] = useState<Tab>("Portfolio");
   const [range, setRange] = useState<Range>("1M");
   const [notes] = useState<boolean>(false);
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
-  const [modal, setModal] = useState<null | "Deposit" | "Withdraw" | "Balance">(null);
+  const [modal, setModal] = useState<null | "Deposit" | "Withdraw" | "Rebalance">(null);
+  const [holdings, setHoldings] = useState<Holding[]>(INITIAL_HOLDINGS);
+  const [editing, setEditing] = useState<boolean>(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState<boolean>(false);
+  const [editBase, setEditBase] = useState<Holding[] | null>(null);
+  const [pendingRebalance, setPendingRebalance] = useState<boolean>(false);
   const [target, setTarget] = useState<string>("Portfolio");
   const [amountText, setAmountText] = useState<string>("");
   const [sent, setSent] = useState<boolean>(false);
@@ -1742,7 +1936,6 @@ function App() {
   const [pin, setPin] = useState<string | null>(null);
   const [otherOpen, setOtherOpen] = useState<boolean>(false);
   const [heroScrub, setHeroScrub] = useState<number | null>(null);
-  const [metric, setMetric] = useState<string>("Value");
   const [tip, setTip] = useState<string | null>(null);
   const markerDown = useRef<{ x: number; y: number } | null>(null);
   const markerDragged = useRef<boolean>(false);
@@ -1760,6 +1953,7 @@ function App() {
   const [horizon, setHorizon] = useState<string>("1Y");
   const [scenario, setScenario] = useState<string>("Base");
   const [filter, setFilter] = useState<Filter>("All");
+  const [openAct, setOpenAct] = useState<number | null>(null);
   const [inlineVisible, setInlineVisible] = useState<boolean>(true);
   const actRef = useRef<HTMLDivElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -1906,7 +2100,7 @@ function App() {
 
   // After confirming Balance, move focus to the status line.
   useEffect(() => {
-    if (modal !== "Balance" || !sent) return;
+    if (modal !== "Rebalance" || !sent) return;
     const el = balStatusRef.current;
     if (el) el.focus({ preventScroll: true });
   }, [modal, sent]);
@@ -1956,16 +2150,16 @@ function App() {
 
   const groups = useMemo(() => {
     const m: Record<string, { v: number; t: number }> = {};
-    HOLDINGS.forEach((h) => {
-      const k = dim === "Asset" ? h.name : dim === "Asset class" ? h.cls : dim === "Region" ? h.region : h.sector;
+    holdings.forEach((h) => {
+      const k = dim === "Asset" ? h.name : h.cls;
       if (!m[k]) m[k] = { v: 0, t: 0 };
       m[k].v += h.actual;
       m[k].t += h.target;
     });
     return Object.keys(m)
       .map((k) => ({ k, v: m[k].v, t: m[k].t }))
-      .sort((a, b) => (dim === "Asset" ? HOLDINGS.findIndex((h) => h.name === a.k) - HOLDINGS.findIndex((h) => h.name === b.k) : b.v - a.v));
-  }, [dim]);
+      .sort((a, b) => (dim === "Asset" ? holdings.findIndex((h) => h.name === a.k) - holdings.findIndex((h) => h.name === b.k) : b.v - a.v));
+  }, [dim, holdings]);
   const folded = groups.length > 8;
   const topGroups = folded && !otherOpen ? groups.slice(0, 7) : groups;
   const restGroups = folded ? groups.slice(7) : [];
@@ -2012,36 +2206,22 @@ function App() {
       });
   const cashGroups = groupFlows(flowSteps, "cash");
   const portGroups = groupFlows(pFlows, "port");
-  const flowGroups = [...cashGroups, ...portGroups].sort((a, b) => a.i - b.i);
+  const flowGroups = [...portGroups].sort((a, b) => a.i - b.i);
   const flowNow = (idx: number | null): string | undefined => {
     const gs = idx === null ? [] : flowGroups.filter((x) => x.i === idx);
     return gs.length ? gs.map((g) => g.text).join("; ") : undefined;
   };
-  const allFlowsSorted = [...flowSteps, ...pFlows].sort(byOldest);
+  const allFlowsSorted = [...pFlows].sort(byOldest);
   const flowSummary = allFlowsSorted.length === 0 ? "No deposits or withdrawals in this range." : "Flows: " + allFlowsSorted.map(flowText).join("; ") + ".";
-  const totSer = ser.map((v, i) => v + cashSer[i]);
+  const totSer = ser;
   const hMin = Math.min(...totSer);
   const hMax = Math.max(...totSer);
-  const hRange = hMax - hMin;
+  const hRange = hMax - hMin || 1;
   const CASH_HI = 66; // top of the cash area (highest cash value)
   const CASH_LO = 88; // lowest cash value
   const Y_TOP = 8;
-  const Y_LOW = 56;
+  const Y_LOW = 92;
   const hx = (i: number): number => (i / cfg.n) * 100;
-  const mSer: number[] = (() => {
-    const out: number[] = [];
-    let seed = 0; for (const ch of metric + range) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
-    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    for (let i = 0; i <= cfg.n; i++) {
-      if (metric === "Performance") out.push(ser[0] ? (ser[i] / ser[0] - 1) * 100 : 0);
-      else if (metric === "Risk") out.push(18 + Math.sin(i / 3) * 1.2 + (rnd() - 0.5) * 1.5);
-      else out.push(CASH_APY + Math.sin(i / 4) * 0.35 + (rnd() - 0.5) * 0.3);
-    }
-    if (metric === "APY") { const d = CASH_APY - out[cfg.n]; for (let i = 0; i <= cfg.n; i++) out[i] += d * (i / (cfg.n || 1)); }
-    return out;
-  })();
-  const mMin = Math.min(...mSer), mMax = Math.max(...mSer), mSpan = mMax - mMin || 1;
-  const mY = (v: number): number => 8 + (1 - (v - mMin) / mSpan) * 84;
   const hy = (v: number): number => Y_TOP + (1 - (v - hMin) / hRange) * (Y_LOW - Y_TOP);
   const tLine = totSer.map((v, i) => (i === 0 ? "M" : "L") + hx(i).toFixed(2) + " " + hy(v).toFixed(2)).join(" ");
   const cMin = Math.min(...cashSer);
@@ -2051,12 +2231,12 @@ function App() {
   const bandPts = cashSer.map((v, i) => hx(i).toFixed(2) + " " + bandY(v).toFixed(2));
   const bandLine = "M" + bandPts.join(" L");
   const bandArea = bandLine + " L100 100 L0 100 Z";
-  const hArea = tLine + " L" + bandPts.slice().reverse().join(" L") + " Z";
+  const hArea = tLine + " L100 100 L0 100 Z";
   const cashLine = cashSer.map((v, i) => (i === 0 ? "M" : "L") + hx(i).toFixed(2) + " " + (8 + (1 - (v - cMin) / cRange) * 78).toFixed(2)).join(" ");
   const cashArea = cashLine + " L100 100 L0 100 Z";
   const cashY = (v: number): number => 8 + (1 - (v - cMin) / cRange) * 78;
   const hIdx = heroScrub === null ? cfg.n : heroScrub;
-  const hChange = pRetCum[hIdx] + intCum[hIdx];
+  const hChange = pRetCum[hIdx];
   // Percentages use one basis: time-weighted return. Each step's growth excludes the flows booked at that step;
   // internal Cash → Portfolio transfers are flows for each pill but cancel at total level.
   const twrCum = (vals: number[], flowsAt: FlowAt): number[] => {
@@ -2070,7 +2250,7 @@ function App() {
   };
   const pTwr = twrCum(ser, (i) => sumUpTo(pFlows, i) - sumUpTo(pFlows, i - 1));
   const totTwr = twrCum(totSer, (i) => sumUpTo(flowSteps, i, (f) => !f.internal) - sumUpTo(flowSteps, i - 1, (f) => !f.internal) + sumUpTo(pFlows, i, (f) => !f.internal) - sumUpTo(pFlows, i - 1, (f) => !f.internal));
-  const hChangePct = totTwr[hIdx];
+  const hChangePct = pTwr[hIdx];
 
   const tipId = (g: MarkerGroup, chart: string): string => chart + "-" + g.kind + "-" + g.i;
   const flowMarkers = (groups: MarkerGroup[], yOf: (i: number) => number, chart: string) =>
@@ -2197,9 +2377,54 @@ function App() {
   });
 
 
-  const rows = HOLDINGS.map((h) => ({ ...h, value: (PORTFOLIO_TOTAL * h.actual) / 100 })).sort((a, b) => b.value - a.value);
+  const rows = holdings.map((h) => ({ ...h, value: (PORTFOLIO_TOTAL * h.actual) / 100 })).sort((a, b) => b.value - a.value);
   const isOut = (h: { actual: number; target: number }): boolean => Math.abs(h.actual - h.target) >= BAND - 1e-9;
-  const anyOut = HOLDINGS.some(isOut);
+  const anyOut = holdings.some((h) => Math.abs(h.actual - h.target) >= 0.05);
+  const draftTotal = holdings.reduce((sum, h) => sum + (Number(draft[h.id]) || 0), 0);
+  const draftOk = holdings.some((h) => (Number(draft[h.id]) || 0) > 0) && holdings.every((h) => { const n = Number(draft[h.id]); return isFinite(n) && n >= 0; }) && Math.abs(draftTotal - 100) < 0.05;
+  const addable = ADDABLE_ASSETS.filter((a) => holdings.every((h) => h.id !== a.id));
+  const startEdit = () => {
+    setEditBase(holdings);
+    setDraft(Object.fromEntries(holdings.map((h) => [h.id, h.target.toFixed(1)])));
+    setEditing(true);
+    setAdding(true);
+  };
+  const cancelEdit = () => {
+    if (editBase) setHoldings(editBase);
+    setEditBase(null);
+    setEditing(false);
+    setAdding(false);
+    setPendingRebalance(false);
+  };
+  const bumpWeight = (id: string, delta: number) => {
+    const cur = Number(draft[id]) || 0;
+    const next = Math.max(0, Math.min(100, Math.round((cur + delta) * 10) / 10));
+    setDraft({ ...draft, [id]: next.toFixed(1) });
+  };
+  const dropAsset = (id: string) => {
+    if (holdings.filter((h) => (Number(draft[h.id]) || 0) > 0).length < 2 && (Number(draft[id]) || 0) > 0) return;
+    setDraft({ ...draft, [id]: "0.0" });
+  };
+  const saveEdit = () => {
+    if (!draftOk) return;
+    const next = holdings
+      .map((h) => ({ ...h, target: Number(Number(draft[h.id]).toFixed(1)) }))
+      .filter((h) => h.target > 0 || h.actual >= 0.05);
+    setHoldings(next);
+    setEditBase(null);
+    setEditing(false);
+    setAdding(false);
+    setPendingRebalance(next.some((h) => Math.abs(h.actual - h.target) >= 0.05));
+  };
+  const addAsset = (a: Omit<Holding, "target" | "actual" | "chg">) => {
+    if (holdings.some((h) => h.id === a.id)) return;
+    if (!editing) setEditBase(holdings);
+    const next = [...holdings, { ...a, target: 0, actual: 0, chg: ZERO_CHG }];
+    setHoldings(next);
+    setDraft(Object.fromEntries(next.map((h) => [h.id, (h.id === a.id ? 0 : Number(draft[h.id] ?? h.target)).toFixed(1)])));
+    setEditing(true);
+    setAdding(true);
+  };
   // Balance, full rebalance: every holding goes back to its target.
   // Default: out-of-band holdings are traded back to target. Proceeds of out-of-band sells buy underweight holdings,
   // pro rata to their underweight; if out-of-band holdings are underweight, they are funded by selling overweight holdings pro rata.
@@ -2247,7 +2472,7 @@ function App() {
     .map((h) => {
       const trade = balTradeMap[h.id];
       const afterVal = (PORTFOLIO_TOTAL * h.actual) / 100 + trade;
-      return { ...h, trade, after: (afterVal / PORTFOLIO_TOTAL) * 100 };
+      return { ...h, trade, after: Math.max(0, (afterVal / PORTFOLIO_TOTAL) * 100) };
     });
   const balSells = -balTrades.filter((t) => t.trade < 0).reduce((a, t) => a + t.trade, 0);
   const balBuys = balTrades.filter((t) => t.trade > 0).reduce((a, t) => a + t.trade, 0);
@@ -2292,13 +2517,18 @@ function App() {
       /* cross-origin host: nothing to restore */
     }
   };
-  const openModal = (m: "Deposit" | "Withdraw" | "Balance") => {
+  useEffect(() => {
+    if (!pendingRebalance || editing) return;
+    setPendingRebalance(false);
+    if (anyOut) openModal("Rebalance");
+  }, [pendingRebalance, editing, anyOut]);
+  const openModal = (m: "Deposit" | "Withdraw" | "Rebalance") => {
     captureHostScroll();
     openerRef.current = (typeof document !== "undefined" ? document.activeElement : null) as HTMLElement | null;
     setAmountText("");
     setSent(false);
     setFullBal(false);
-    setTarget(tab);
+    setTarget("Portfolio");
     setModal(m);
   };
   const closeModal = () => {
@@ -2308,7 +2538,7 @@ function App() {
     restoreHostScroll();
     window.setTimeout(() => restoreHostScroll(), 60);
   };
-  const available = modal === "Deposit" ? WALLET_BALANCE : target === "Cash" ? CASH_BALANCE : PORTFOLIO_TOTAL;
+  const available = modal === "Deposit" ? WALLET_BALANCE : PORTFOLIO_TOTAL;
   const amtClean = amountText.replace(/,/g, "").trim();
   const amtNum = amtClean === "" ? NaN : Number(amtClean);
   const amtBad = amtClean !== "" && (!isFinite(amtNum) || amtNum <= NET_FEE);
@@ -2318,7 +2548,7 @@ function App() {
   const resultText = !amtOk
     ? ""
     : modal === "Deposit"
-      ? "You\u2019ll get " + usd(amtNum - NET_FEE) + (target === "Cash" ? " in Cash" : " in Portfolio, split across your target weights")
+      ? "You\u2019ll get " + usd(amtNum - NET_FEE) + " in Portfolio, split across your target weights"
       : "You\u2019ll get " + usd(amtNum - NET_FEE) + " in your wallet";
   const onModalKey = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -2340,7 +2570,7 @@ function App() {
       first.focus({ preventScroll: true });
     }
   };
-  const activityRows = ACTIVITY.filter((t) => filter === "All" || t.kinds.indexOf(filter) >= 0);
+  const activityRows = ACTIVITY.filter((t) => t.kinds.indexOf("Portfolio") >= 0 && (filter === "All" || t.kinds.indexOf(filter) >= 0));
 
   return (
     <div ref={rootRef} className={"mkz-root mkz-outer" + (hostDark ? " mkz-dark" : "") + (tallFrame ? " mkz-tall" : "")} style={{ position: "relative", background: C.linen, padding: "20px 12px", fontFamily: F.body, color: C.ink }}>
@@ -2358,7 +2588,7 @@ function App() {
         "@media (max-width:380px){.mkz-vc-num{font-size:44px !important}.mkz-viewtile{padding:12px 12px !important}}" +
         ".mkz-vchart{height:240px}" +
         "@media (min-width:721px){.mkz-vchart{height:300px}}" +
-        ".mkz-pv{background:var(--mkz-track);padding:5px;border-radius:999px}" +
+        ".mkz-pv{background:var(--mkz-track);padding:5px;border-radius:2px}" +
         ".mkz-seg44 .mkz-segbtn{min-height:44px}" +
         ".mkz-pv .mkz-segbtn{min-height:44px;font-size:13px;letter-spacing:0.04em}" +
         ".mkz-pv .mkz-pvon:focus-visible{outline:2px solid #9db4dc;outline-offset:1px}" +
@@ -2369,8 +2599,8 @@ function App() {
         ".mkz-onblue :focus-visible,.mkz-onblue:focus-visible{outline-color:#ffffff}" +
         ".mkz-links{display:flex;gap:22px;align-items:center}.mkz-menu{display:none}" +
         ".mkz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;align-items:start}" +
-        ".mkz-seg{display:flex;gap:4px;padding:3px;border-radius:999px;flex-wrap:wrap;min-width:0}" +
-        ".mkz-segbtn{flex:1 1 auto;min-width:0;min-height:40px;border:none;cursor:pointer;border-radius:999px;padding:6px 10px;font-size:12px;font-weight:500;white-space:nowrap}" +
+        ".mkz-seg{display:flex;gap:4px;padding:3px;border-radius:2px;flex-wrap:wrap;min-width:0}" +
+        ".mkz-segbtn{flex:1 1 auto;min-width:0;min-height:40px;border:none;cursor:pointer;border-radius:2px;padding:6px 10px;font-size:12px;font-weight:500;white-space:nowrap}" +
         ".mkz-segbtn{position:relative}" +
         ".mkz-segbtn::after{content:'';position:absolute;left:-2px;right:-2px;top:-2px;bottom:-2px}" +
         ".mkz-fit{flex-wrap:nowrap}" +
@@ -2408,8 +2638,7 @@ function App() {
         "@media (max-width:380px){.mkz-pill{display:none}}" +
         ".mkz-drawer{position:absolute;right:12px;top:calc(100% + 6px);width:min(280px,calc(100% - 24px));background:var(--mkz-drawer);border:1px solid var(--mkz-stone);border-radius:14px;padding:6px 8px 8px;z-index:60;box-shadow:0 12px 30px rgba(20,20,20,0.14)}" +
         ".mkz-backdrop{position:absolute;left:0;top:0;right:0;bottom:0;z-index:50;background:rgba(20,20,20,0.18)}" +
-        "@media (max-width:440px){.mkz-metric button{font-size:11.5px!important;letter-spacing:0!important;padding-left:2px!important;padding-right:2px!important}}" +
-        ".mkz-navitem{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 10px;border:none;background:transparent;text-align:left;font-size:15px;cursor:pointer;border-radius:10px}"
+        ".mkz-navitem{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 10px;border:none;background:transparent;text-align:left;font-size:15px;cursor:pointer;border-radius:2px}"
       }</style>
 
       <div className="mkz-stack" style={{ maxWidth: 1040, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -2431,44 +2660,24 @@ function App() {
 
             {/* hub header */}
             <div className="mkz-hero mkz-vc">
-              <div style={labelStyle}>Account, total balance</div>
+              <div style={labelStyle}>Portfolio</div>
               <div className="mkz-vc-num">{usd(totSer[hIdx])}</div>
               <div style={{ fontFamily: F.mono, fontSize: 13, whiteSpace: "nowrap" }}>
                 <div style={{ color: tone(hChange), minHeight: 20 }}>{signed(hChange)} return ({pct(hChangePct)})</div>
-                <div style={{ color: C.grey, minHeight: 20, display: "flex", gap: 12 }}>
-                  <span>{signed(extNetCum[hIdx])} net deposits</span>
-                  {heroScrub !== null ? <span>{labelFor(range, heroScrub)}</span> : null}
-                </div>
+                {heroScrub !== null ? <div style={{ color: C.grey, minHeight: 20 }}>{labelFor(range, heroScrub)}</div> : null}
               </div>
               <div ref={actRef} className="mkz-actions mkz-heroactions" style={{ display: "flex", gap: 10, marginTop: 16, maxWidth: 360 }}>
                 <Btn label="Deposit" primary onClick={() => openModal("Deposit")} />
                 <Btn label="Withdraw" onClick={() => openModal("Withdraw")} />
               </div>
-              <div className="mkz-metric" style={{ marginTop: 18 }}>
-                <Seg pv fit label="Chart metric" options={["Performance", "Value", "Risk", "APY"]} value={metric} onChange={(v) => { setMetric(v); setHeroScrub(null); }} />
-              </div>
-              {metric !== "Value" ? (
-                <div className="mkz-vchart" role="img" tabIndex={0} aria-label={heroScrub === null ? metric + " chart for " + range + ". Use the left and right arrow keys to inspect values." : labelFor(range, heroScrub) + " · " + mSer[heroScrub].toFixed(2) + "%"} onPointerMove={onHeroMove} onPointerDown={onHeroMove} onPointerLeave={() => setHeroScrub(null)} onKeyDown={onHeroKey} onBlur={() => setHeroScrub(null)} style={{ position: "relative", marginTop: 22, touchAction: "pan-y", cursor: "crosshair", borderRadius: 6 }}>
-                  <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true" style={{ display: "block" }}>
-                    <path d={mSer.map((v, i) => (i ? "L" : "M") + hx(i).toFixed(2) + " " + mY(v).toFixed(2)).join(" ") + " L 100 100 L 0 100 Z"} fill={C.blueLine} opacity={0.1} />
-                    <path d={mSer.map((v, i) => (i ? "L" : "M") + hx(i).toFixed(2) + " " + mY(v).toFixed(2)).join(" ")} fill="none" stroke={C.blueLine} strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-                    {heroScrub !== null ? <line x1={hx(heroScrub)} x2={hx(heroScrub)} y1="0" y2="100" stroke={C.grey} strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
-                  </svg>
-                  <span style={{ position: "absolute", left: 0, top: 0, fontFamily: F.mono, fontSize: 11, color: C.grey }}>{mMax.toFixed(2)}%</span>
-                  <span style={{ position: "absolute", left: 0, bottom: 0, fontFamily: F.mono, fontSize: 11, color: C.grey }}>{mMin.toFixed(2)}%</span>
-                  {heroScrub !== null ? <span style={{ position: "absolute", left: hx(heroScrub) + "%", top: mY(mSer[heroScrub]) + "%", width: 12, height: 12, transform: "translate(-50%,-50%)", borderRadius: 999, background: C.blueLine, border: "2px solid " + C.white, boxSizing: "border-box", pointerEvents: "none" }} /> : null}
-                  {heroScrub !== null ? <span style={{ position: "absolute", left: Math.min(84, Math.max(16, hx(heroScrub))) + "%", top: -6, transform: "translate(-50%,-100%)", background: C.ink, color: C.paper, fontFamily: F.mono, fontSize: 12, padding: "4px 8px", borderRadius: 2, whiteSpace: "nowrap", pointerEvents: "none" }}>{labelFor(range, heroScrub) + " · " + mSer[heroScrub].toFixed(2) + "%"}</span> : null}
-                  <span className="mkz-sr" aria-live="polite">{heroScrub !== null ? labelFor(range, heroScrub) + " · " + mSer[heroScrub].toFixed(2) + "%" : ""}</span>
-                </div>
-              ) : (
               <div
                 className="mkz-vchart"
                 role="img"
                 tabIndex={0}
                 aria-label={
                   heroScrub === null
-                    ? "Total balance chart for " + range + ", from " + usd(totSer[0]) + " to " + usd(totSer[cfg.n]) + ". Cash band not to scale. " + flowSummary + " Use the left and right arrow keys to inspect values."
-                    : labelFor(range, heroScrub) + ": total " + usd(totSer[heroScrub]) + ", portfolio " + usd(ser[heroScrub]) + ", cash " + usd(cashSer[heroScrub]) + (flowNow(heroScrub) ? ". " + flowNow(heroScrub) : "")
+                    ? "Portfolio chart for " + range + ", from " + usd(totSer[0]) + " to " + usd(totSer[cfg.n]) + ". " + flowSummary + " Use the left and right arrow keys to inspect values."
+                    : labelFor(range, heroScrub) + ": portfolio " + usd(totSer[heroScrub]) + (flowNow(heroScrub) ? ". " + flowNow(heroScrub) : "")
                 }
                 onPointerMove={onHeroMove}
                 onPointerDown={onHeroMove}
@@ -2479,100 +2688,33 @@ function App() {
               >
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true" style={{ display: "block", overflow: "visible" }}>
                   <defs>
-                    <linearGradient id="mkzcashH" gradientUnits="userSpaceOnUse" x1="0" y1={CASH_HI} x2="0" y2="100">
-                      <stop offset="0%" stopColor={C.ochre} stopOpacity="0.18" />
-                      <stop offset="100%" stopColor={C.ochre} stopOpacity="0.03" />
-                    </linearGradient>
                     <linearGradient id="mkzfillH" gradientUnits="userSpaceOnUse" x1="0" y1={Y_TOP} x2="0" y2="100">
                       <stop offset="0%" stopColor={C.blueLine} stopOpacity="0.32" />
                       <stop offset="55%" stopColor={C.blueLine} stopOpacity="0.08" />
                       <stop offset="100%" stopColor={C.blueLine} stopOpacity="0" />
                     </linearGradient>
                   </defs>
-                  <path d={bandArea} fill="url(#mkzcashH)" />
                   <path d={hArea} fill="url(#mkzfillH)" />
                   <path d={tLine} fill="none" stroke={C.blueLine} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
                   {heroScrub !== null ? <line x1={hx(heroScrub)} x2={hx(heroScrub)} y1="0" y2="100" stroke={C.grey} strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
                 </svg>
-                <span style={{ position: "absolute", left: hx(hIdx) + "%", top: hy(totSer[hIdx]) + "%", width: heroScrub !== null ? 14 : 12, height: heroScrub !== null ? 14 : 12, transform: "translate(-50%,-50%)", borderRadius: 999, background: C.ochre, border: "3px solid " + C.white, boxSizing: "border-box", pointerEvents: "none" }} />
-                {flowMarkers(cashGroups, (i) => bandY(cashSer[i]), "hero")}
+                <span style={{ position: "absolute", left: hx(hIdx) + "%", top: hy(totSer[hIdx]) + "%", width: heroScrub !== null ? 14 : 12, height: heroScrub !== null ? 14 : 12, transform: "translate(-50%,-50%)", borderRadius: 999, background: C.blueLine, border: "3px solid " + C.white, boxSizing: "border-box", pointerEvents: "none" }} />
                 {flowMarkers(portGroups, (i) => hy(totSer[i]), "hero")}
               </div>
-              )}
               <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey, marginTop: 8, lineHeight: 1.4 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ minHeight: 17, color: flowNow(heroScrub) ? C.cashLine : C.grey }}>{flowNow(heroScrub) ? flowNow(heroScrub) : "Time-weighted return, excl. deposits and withdrawals"}</span>
-                  <button type="button" aria-expanded={aboutOpen} aria-controls="mkz-about-numbers" onClick={() => setAboutOpen(!aboutOpen)} style={{ border: "none", background: "transparent", padding: "0 2px", minHeight: 44, fontFamily: F.mono, fontSize: 12, color: C.blueLine, textDecoration: "underline", cursor: "pointer" }}>
-                    About these numbers
-                  </button>
-                </div>
-                {aboutOpen ? (
-                  <div id="mkz-about-numbers" style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 2 }}>
-                    <div>Cash band scaled for visibility, not to scale.</div>
-                    <div>Dots mark flows: filled = money in, hollow = money out. Tap a dot for details.</div>
-                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 999, background: C.blueLine, display: "inline-block" }} />Blue dots: Portfolio flows</span>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 999, background: C.cashLine, display: "inline-block" }} />Ochre dots: Cash flows</span>
-                    </div>
-                    <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 11, height: 11, background: C.white, border: "2px solid " + C.cashLine, boxSizing: "border-box", display: "inline-block", transform: "rotate(45deg)" }} />Diamond: internal transfer (Cash → Portfolio)</span>
-                    </div>
-                    <div>% is a time-weighted return, excl. deposits and withdrawals, so it won't equal $ ÷ opening balance.</div>
-                  </div>
-                ) : null}
+                <span style={{ minHeight: 17, color: flowNow(heroScrub) ? C.blueLine : C.grey }}>{flowNow(heroScrub) ? flowNow(heroScrub) : "Time-weighted return, excl. deposits and withdrawals"}</span>
               </div>
               <div style={{ marginTop: 14 }}>
                 <Seg pv fit label="Period" options={["1D", "1W", "1M", "1Y", "Max"]} value={range} onChange={(v) => { setRange(v as Range); setHeroScrub(null); }} />
               </div>
-              <div className="mkz-tiles" role="tablist" aria-label="Portfolio or Cash view">
-                {(["Portfolio", "Cash"] as Tab[]).map((t) => {
-                  const on = tab === t;
-                  const isCash = t === "Cash";
-                  const v = isCash ? cashSer[hIdx] : ser[hIdx];
-                  const base = isCash ? cashSer[0] : ser[0];
-                  const chgPct = isCash ? ((v - base) / base) * 100 : pTwr[hIdx];
-                  const accent = isCash ? C.ochre : C.blueLine;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      role="tab"
-                      id={"mkz-viewtab-" + t}
-                      aria-selected={on}
-                      aria-controls="mkz-view-panel"
-                      tabIndex={on ? 0 : -1}
-                      onClick={() => setTab(t)}
-                      onKeyDown={(e) => {
-                        if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Home" || e.key === "End") {
-                          e.preventDefault();
-                          const next: Tab = e.key === "Home" ? "Portfolio" : e.key === "End" ? "Cash" : t === "Portfolio" ? "Cash" : "Portfolio";
-                          setTab(next);
-                          const el = typeof document !== "undefined" ? document.getElementById("mkz-viewtab-" + next) : null;
-                          if (el) el.focus();
-                        }
-                      }}
-                      className="mkz-tile mkz-viewtile"
-                      style={{ textAlign: "left", cursor: "pointer", minHeight: 44, border: "1px solid " + (on ? accent : "transparent"), boxShadow: on ? "inset 0 0 0 1px " + accent : "none", color: C.ink, fontFamily: F.body }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: accent, flex: "0 0 auto" }} />
-                        <span style={labelStyle}>{t}</span>
-                      </div>
-                      <div style={{ fontFamily: F.mono, fontSize: 15, color: isCash ? C.cashLine : C.blueVal, marginTop: 4 }}>{usd(v)}</div>
-                      <div style={{ fontFamily: F.mono, fontSize: 12, letterSpacing: "-0.03em", whiteSpace: "nowrap", color: isCash ? C.grey : tone(v - base), marginTop: 3 }}>{isCash ? signed(intCum[hIdx]) + " interest" : pct(chgPct, 2)}</div>
-                    </button>
-                  );
-                })}
-              </div>
             </div>
 
 
-            <div id="mkz-view-panel" role="tabpanel" aria-labelledby={"mkz-viewtab-" + tab} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {tab === "Portfolio" ? (
+            <div id="mkz-view-panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {notes ? (
                   <Note n="3">
-                    The Portfolio and Cash pills above are the view switch. The panel directly under the card swaps with it. Portfolio shows Exposure as a donut, with Weights: target vs actual directly beneath it. Group the donut by asset, asset class, region or sector; hover or tap a slice to see its share.
+                    Portfolio shows Exposure as a donut, with each asset at its fixed weight directly beneath it. Group the donut by asset or asset class; hover or tap a slice to see its share.
                   </Note>
                 ) : null}
                 <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -2583,7 +2725,7 @@ function App() {
 
                     </div>
                     <div style={{ marginTop: 10 }}>
-                      <Seg tall wrap label="Group exposure by" options={["Asset", "Asset class", "Region", "Sector"]} value={dim} onChange={(v) => { setDim(v as Dim); setHover(null); setPin(null); setOtherOpen(false); }} />
+                      <Seg tall wrap label="Group exposure by" options={["Asset", "Asset class"]} value={dim} onChange={(v) => { setDim(v as Dim); setHover(null); setPin(null); setOtherOpen(false); }} />
                     </div>
 
                     <div>
@@ -2638,67 +2780,88 @@ function App() {
                             )}
                           </svg>
                         </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 14, paddingTop: 14, borderTop: "1px solid " + C.linen }}>
-                          <span style={{ display: "inline-flex", alignItems: "baseline", gap: 8 }}>
-                            <span style={{ ...labelStyle, fontSize: 10.5 }}>Weights: target vs actual</span>
-                            {dim !== "Asset" ? <span style={{ fontFamily: F.mono, fontSize: 11, color: C.grey }}>By asset</span> : null}
-                          </span>
-                          <span style={{ fontFamily: F.mono, fontSize: 11, color: C.grey }}>Band ±{BAND.toFixed(1)} pp</span>
-                        </div>
+                        <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid " + C.linen }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 14 }}>
-                          {HOLDINGS.map((h) => {
-                            const drift = h.actual - h.target;
-                            const out = Math.abs(drift) >= BAND;
-                            const gk = dim === "Asset" ? h.name : dim === "Asset class" ? h.cls : dim === "Region" ? h.region : h.sector;
+                          {holdings.map((h) => {
+                            const gk = dim === "Asset" ? h.name : h.cls;
                             const gs = sliceList.find((s) => s.k === gk || s.members.indexOf(gk) >= 0);
                             const rowHot = gs !== undefined && sliceIsHot(gs);
-                            return (
-                              <div
+                            const shown = editing ? Number(draft[h.id]) || 0 : h.target;
+                            const dropped = editing && shown <= 0;
+                            const canDrop = holdings.filter((x) => (Number(draft[x.id]) || 0) > 0).length > 1 || dropped;
+                            const rowInner = (
+                              <>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 5 }}>
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 500, minWidth: 0, opacity: dropped ? 0.55 : 1 }}>
+                                    <HoldingLogo id={h.id} name={h.name} size={20} />
+                                    {h.name}
+                                    {dropped ? <span style={{ fontFamily: F.mono, fontSize: 11, color: C.grey }}>Dropped</span> : null}
+                                  </span>
+                                  {editing ? (
+                                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                      <button type="button" onClick={() => bumpWeight(h.id, -1)} aria-label={"Reduce " + h.name + " weight"} style={{ minHeight: 36, minWidth: 36, border: "1px solid " + C.stone, background: "transparent", borderRadius: 2, cursor: "pointer", color: C.ink, fontFamily: F.mono, fontSize: 16 }}>−</button>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={100}
+                                        step={0.1}
+                                        aria-label={h.name + " target weight"}
+                                        value={draft[h.id] ?? h.target.toFixed(1)}
+                                        onChange={(e: ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, [h.id]: e.target.value })}
+                                        style={{ width: 58, minHeight: 36, border: "1px solid " + C.stone, borderRadius: 2, padding: "4px 6px", fontFamily: F.mono, fontSize: 12, color: C.ink, background: C.white }}
+                                      />
+                                      <span style={{ fontFamily: F.mono, fontSize: 12 }}>%</span>
+                                      <button type="button" onClick={() => bumpWeight(h.id, 1)} aria-label={"Increase " + h.name + " weight"} style={{ minHeight: 36, minWidth: 36, border: "1px solid " + C.stone, background: "transparent", borderRadius: 2, cursor: "pointer", color: C.ink, fontFamily: F.mono, fontSize: 16 }}>+</button>
+                                      <button type="button" onClick={() => dropAsset(h.id)} disabled={!canDrop || dropped} aria-label={"Drop " + h.name} style={{ minHeight: 36, padding: "0 8px", border: "1px solid " + C.stone, background: "transparent", borderRadius: 2, cursor: !canDrop || dropped ? "not-allowed" : "pointer", color: C.grey, fontFamily: F.body, fontSize: 12, fontWeight: 600 }}>Drop</button>
+                                    </span>
+                                  ) : (
+                                    <span style={{ fontFamily: F.mono, fontSize: 12 }}>{h.target.toFixed(1)}%</span>
+                                  )}
+                                </div>
+                                <div style={{ position: "relative", height: 8, background: C.linen, borderRadius: 999 }}>
+                                  <div style={{ width: Math.min(100, shown * 3.2) + "%", height: "100%", background: C.blue, borderRadius: 999 }} />
+                                </div>
+                              </>
+                            );
+                            return editing ? (
+                              <div key={h.id} style={{ borderRadius: 2 }}>{rowInner}</div>
+                            ) : (
+                              <button
+                                type="button"
                                 key={h.id}
                                 onPointerEnter={() => setHover(gs ? gs.k : gk)}
                                 onPointerLeave={() => setHover(null)}
-                                onClick={() => toggle(gs ? gs.k : gk)}
-                                style={{ borderRadius: 8, background: rowHot ? C.paper : "transparent", opacity: hot !== null && !rowHot ? 0.55 : 1 }}
+                                onClick={() => { if (onOpenAsset) onOpenAsset(h.id); else toggle(gs ? gs.k : gk); }}
+                                aria-label={"Open " + h.name + " in Assets"}
+                                style={{ display: "block", width: "100%", border: "none", padding: 0, textAlign: "left", cursor: "pointer", borderRadius: 2, background: rowHot ? C.paper : "transparent", opacity: hot !== null && !rowHot ? 0.55 : 1, color: "inherit", font: "inherit" }}
                               >
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 5 }}>
-                                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: 500 }}>
-                                    {dim === "Asset" ? <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, background: gs ? gs.color : C.stone, flex: "0 0 auto" }} /> : null}
-                                    {h.name}
-                                  </span>
-                                  <span style={{ fontFamily: F.mono, fontSize: 12 }}>
-                                    {h.actual.toFixed(1)}% <span style={{ color: C.grey }}>/ {h.target.toFixed(1)}%</span>{" "}
-                                    <span style={{ color: out ? C.ochreText : C.grey, fontWeight: out ? 600 : 400 }}>{(drift >= 0 ? "+" : "\u2212") + Math.abs(drift).toFixed(1)}</span>
-                                    {out ? <span className="mkz-sr"> outside band</span> : null}
-                                  </span>
-                                </div>
-                                <div style={{ position: "relative", height: 8, background: C.linen, borderRadius: 999 }}>
-                                  <div style={{ width: Math.min(100, h.actual * 3.2) + "%", height: "100%", background: out ? C.ochre : C.blue, borderRadius: 999 }} />
-                                  <div style={{ position: "absolute", top: -3, left: Math.min(100, h.target * 3.2) + "%", width: 2, height: 14, background: C.ink, borderRadius: 1 }} />
-                                </div>
-                              </div>
+                                {rowInner}
+                              </button>
                             );
                           })}
                         </div>
-                        <div style={{ display: "flex", gap: 14, marginTop: 14, fontFamily: F.mono, fontSize: 10.5, color: C.grey, flexWrap: "wrap" }}>
-                          <span>Bar: actual</span>
-                          <span>Tick: target</span>
-                          <span style={{ color: C.ochreText }}>Ochre: outside band</span>
+                        {editing ? (
+                          <div style={{ fontFamily: F.mono, fontSize: 12, color: draftOk ? C.grey : C.neg, marginTop: 10 }}>
+                            Total {draftTotal.toFixed(1)}% {draftOk ? "" : "· weights must add up to 100%"}
+                          </div>
+                        ) : null}
+                        {editing ? (
+                          <div style={{ marginTop: 12 }}>
+                            <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey, marginBottom: 6 }}>Add asset</div>
+                            <div style={{ border: "1px solid " + C.linen, borderRadius: 2, maxHeight: 220, overflowY: "auto" }}>
+                              {addable.length === 0 ? <div style={{ padding: 10, fontSize: 13, color: C.grey }}>Every available asset is already in the portfolio.</div> : addable.map((a) => (
+                                <button key={a.id} type="button" onClick={() => addAsset(a)} style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 44, border: "none", borderBottom: "1px solid " + C.linen, background: "transparent", padding: "6px 10px", cursor: "pointer", textAlign: "left", color: C.ink, font: "inherit", borderRadius: 2 }}>
+                                  <HoldingLogo id={a.id} name={a.name} size={20} />
+                                  <span style={{ fontSize: 13.5, fontWeight: 500 }}>{a.name}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+                          <div aria-disabled="true" style={{ flex: 1, minHeight: 44, padding: "10px 18px", borderRadius: 2, border: "1px solid " + C.stone, background: "transparent", color: C.grey, fontFamily: F.body, fontSize: 14, fontWeight: 600, textAlign: "center", cursor: "default" }}>Change portfolio</div>
+                          <div style={{ fontFamily: F.body, fontSize: 13, color: C.grey, lineHeight: 1.4 }}>this function must still be designed</div>
                         </div>
-                        <div style={{ fontSize: 12.5, color: C.grey, marginTop: 10, lineHeight: 1.45 }}>
-                          Traders swap against your pools and bring the portfolio back to its targets.
-                        </div>
-                        <div style={{ display: "flex", marginTop: 14 }}>
-                          <button
-                            type="button"
-                            onClick={() => openModal("Balance")}
-                            disabled={!anyOut}
-                            aria-describedby={!anyOut ? "mkz-bal-reason" : undefined}
-                            style={{ flex: 1, minHeight: 44, padding: "10px 18px", borderRadius: 12, border: "1px solid " + C.stone, background: "transparent", color: C.ink, fontFamily: F.body, fontSize: 14, fontWeight: 600, cursor: anyOut ? "pointer" : "not-allowed", opacity: anyOut ? 1 : 0.45 }}
-                          >
-                            Balance
-                          </button>
-                        </div>
-                        {!anyOut ? <div id="mkz-bal-reason" style={{ fontFamily: F.mono, fontSize: 12, color: C.grey, textAlign: "center", marginTop: 6 }}>All holdings within ±{BAND.toFixed(1)} pp.</div> : null}
                       </div>
                   </Card>
                 </div>
@@ -2711,211 +2874,80 @@ function App() {
 
 
               </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="mkz-grid">
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div className="mkz-vc">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <span style={labelStyle}>Cash account</span>
-                      <Pill kind="ochre">{CASH_APY.toFixed(2)}% APY, example</Pill>
-                    </div>
-                    <div className="mkz-vc-num">{usd(cashSer[hIdx])}</div>
-                    <div style={{ fontFamily: F.mono, fontSize: 13, whiteSpace: "nowrap" }}>
-                      <div style={{ color: C.cashLine, minHeight: 20 }}>{signed(intCum[hIdx])} interest, {RANGE_PHRASE[range]}</div>
-                      <div style={{ color: C.grey, minHeight: 20, display: "flex", gap: 12 }}>
-                        <span>{signed(netCum[hIdx])} cash net deposits</span>
-                        {heroScrub !== null ? <span>{labelFor(range, heroScrub)}</span> : null}
-                      </div>
-                    </div>
-                    <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey, marginTop: 4 }}>Stablecoin cash, withdraw anytime</div>
-                    <div
-                      className="mkz-vchart"
-                      role="img"
-                      tabIndex={0}
-                      aria-label={"Cash balance chart for " + range + ", from " + usd(cashSer[0]) + " to " + usd(cashSer[cfg.n]) + ". " + flowSummary + " Use the left and right arrow keys to inspect values."}
-                      onPointerMove={onHeroMove}
-                      onPointerDown={onHeroMove}
-                      onPointerLeave={() => setHeroScrub(null)}
-                      onKeyDown={onHeroKey}
-                      onBlur={() => setHeroScrub(null)}
-                      style={{ position: "relative", marginTop: 22, touchAction: "pan-y", cursor: "crosshair", borderRadius: 6 }}
-                    >
-                      <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true" style={{ display: "block", overflow: "visible" }}>
-                        <defs>
-                          <linearGradient id="mkzfillC" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor={C.ochre} stopOpacity="0.32" />
-                            <stop offset="100%" stopColor={C.ochre} stopOpacity="0" />
-                          </linearGradient>
-                        </defs>
-                        <path d={cashArea} fill="url(#mkzfillC)" />
-                        <path d={cashLine} fill="none" stroke={C.ochre} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                        {heroScrub !== null ? <line x1={hx(heroScrub)} x2={hx(heroScrub)} y1="0" y2="100" stroke={C.grey} strokeWidth="1" vectorEffect="non-scaling-stroke" /> : null}
-                      </svg>
-                      <span style={{ position: "absolute", left: hx(hIdx) + "%", top: cashY(cashSer[hIdx]) + "%", width: heroScrub !== null ? 14 : 12, height: heroScrub !== null ? 14 : 12, transform: "translate(-50%,-50%)", borderRadius: 999, background: C.ochre, border: "3px solid " + C.white, boxSizing: "border-box", pointerEvents: "none" }} />
-                      {flowMarkers(cashGroups, (i) => cashY(cashSer[i]), "cash")}
-                    </div>
-                    <div style={{ fontFamily: F.mono, fontSize: 12, marginTop: 8, lineHeight: 1.4, minHeight: 17, color: flowNow(heroScrub) ? C.cashLine : C.grey }}>{flowNow(heroScrub) ? flowNow(heroScrub) : "Dots mark flows: filled = money in, hollow = money out. Tap a dot for details."}</div>
-                    <div style={{ marginTop: 14 }}>
-                      <Seg pv fit label="Period" options={["1D", "1W", "1M", "1Y", "Max"]} value={range} onChange={(v) => { setRange(v as Range); setHeroScrub(null); }} />
-                    </div>
-                  </div>
-                  <Card style={{ background: C.linen, border: "none" }}>
-                    <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 4 }}>Where the yield comes from</div>
-                    <div style={{ fontSize: 12.5, color: C.grey, lineHeight: 1.5 }}>
-                      Your cash sits in a stablecoin pool. Traders pay a swap fee on every trade, and your share is shown as APY. The rate is variable and not guaranteed. Stablecoins carry risk.
-                    </div>
-                  </Card>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div className="mkz-vc">
-                    <div style={labelStyle}>Projected yield</div>
-                    <div className="mkz-vc-num" style={{ color: C.cashLine }}>{signed(projYield)}</div>
-                    <div style={{ fontFamily: F.mono, fontSize: 13, color: C.grey }}>Yield after {horizon} at {scenarioRate.toFixed(2)}%</div>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 14 }}>
-                      <span style={{ fontFamily: F.mono, fontSize: 13, color: C.grey }}>Balance</span>
-                      <span style={{ fontFamily: F.mono, fontSize: 16, fontWeight: 500 }}>{usd(projAmt)}</span>
-                    </div>
-                    <input type="range" aria-label="Balance for the projection" min={1000} max={100000} step={10} value={projAmt} onChange={(e: ChangeEvent<HTMLInputElement>) => setProjAmt(Number(e.target.value))} style={{ width: "100%", accentColor: C.ochre, margin: "10px 0 12px" }} />
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      <Seg pv fit label="Scenario" options={["Low", "Base", "High"]} value={scenario} onChange={setScenario} />
-                    </div>
-                    <div
-                      className="mkz-vchart"
-                      role="img"
-                      aria-label={"Projected balance over " + horizon + ", from " + usd(projAmt) + " to " + usd(projEnd) + ", example"}
-                      style={{ position: "relative", marginTop: 22 }}
-                    >
-                      <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true" style={{ display: "block", overflow: "visible" }}>
-                        <defs>
-                          <linearGradient id="mkzfillP" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor={C.ochre} stopOpacity="0.32" />
-                            <stop offset="100%" stopColor={C.ochre} stopOpacity="0" />
-                          </linearGradient>
-                        </defs>
-                        <path d={projArea} fill="url(#mkzfillP)" />
-                        <path d={projLine} fill="none" stroke={C.ochre} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                      </svg>
-                      <span style={{ position: "absolute", left: "100%", top: projY(projEnd) + "%", width: 12, height: 12, transform: "translate(-50%,-50%)", borderRadius: 999, background: C.ochre, border: "3px solid " + C.white, boxSizing: "border-box", pointerEvents: "none" }} />
-                    </div>
-                    <div style={{ marginTop: 18 }}>
-                      <Seg pv fit label="Horizon" options={["1M", "6M", "1Y", "5Y"]} value={horizon} onChange={setHorizon} />
-                    </div>
-                    <div className="mkz-tiles">
-                      <div className="mkz-tile">
-                        <div style={labelStyle}>Balance</div>
-                        <div style={{ fontFamily: F.mono, fontSize: 15, marginTop: 4 }}>{usd(projAmt)}</div>
-                      </div>
-                      <div className="mkz-tile">
-                        <div style={labelStyle}>End balance</div>
-                        <div style={{ fontFamily: F.mono, fontSize: 15, marginTop: 4 }}>{usd(projEnd)}</div>
-                      </div>
-                    </div>
-                    <div style={{ fontSize: 12, color: C.grey, marginTop: 12, lineHeight: 1.4 }}>Illustration with invented rates, compounded monthly. Not a forecast or a promise.</div>
-                  </div>
-                  <div style={{ background: C.blue, color: C.onBlue, borderRadius: 16, padding: 18 }}>
-                    <div style={{ fontFamily: F.head, fontSize: 24, fontWeight: 500, lineHeight: 1.15 }}>Put your stables to work</div>
-                    <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.82)", marginTop: 6, lineHeight: 1.45 }}>Earn extra yield on your stablecoins by providing them as liquidity.</div>
-                    <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.82)", marginTop: 10, lineHeight: 1.45 }}>By default we place your stables in the pool with the highest current APY.</div>
-                    <div style={{ marginTop: 8 }}><Pill kind="ochre">USDC–USDT · 7.80% APY, example</Pill></div>
-                    <a
-                      href="https://markowitz.finance/pools"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 46, marginTop: 14, borderRadius: 12, background: C.ochre, color: C.onOchre, fontFamily: F.body, fontSize: 14.5, fontWeight: 600, textDecoration: "none" }}
-                    >
-                      Provide liquidity →
-                    </a>
-                    <div style={{ fontFamily: F.mono, fontSize: 12, color: "rgba(255,255,255,0.7)", marginTop: 10, lineHeight: 1.5 }}>Yields vary; providing liquidity carries risk.</div>
-                  </div>
-                  <Card>
-                    <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 14.5 }}>Auto-invest my yield</div>
-                        <div style={{ fontSize: 12.5, color: C.grey, marginTop: 3, lineHeight: 1.4 }}>Each monthly payout moves into your portfolio at its target weights.</div>
-                      </div>
-                      <Switch on={autoInvest} onChange={setAutoInvest} label="Auto-invest my yield" />
-                    </div>
-                    {autoInvest ? (
-                      <div style={{ marginTop: 10, fontFamily: F.mono, fontSize: 12, color: C.ochreText }}>Next: about {usd(accrued * (DAYS_IN_MONTH / DAYS_ELAPSED))} on Jan 1</div>
-                    ) : null}
-                  </Card>
-                  <Card>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                      <span style={labelStyle}>Payout history</span>
-                      <span style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>Total {usd(paidTotal)}</span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 64, margin: "12px 0 6px" }}>
-                      {[...PAYOUTS].reverse().map((p) => (
-                        <div key={p.m} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, justifyContent: "flex-end", height: "100%" }}>
-                          <div style={{ width: "100%", height: (p.amt / maxPayout) * 48, background: C.blue, borderRadius: 4 }} />
-                          <span style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>{p.m.slice(0, 3)}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderTop: "1px solid " + C.linen }}>
-                      <div>
-                        <div style={{ fontSize: 14, fontWeight: 500 }}>Dec 2026</div>
-                        <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>Accruing, {CASH_APY.toFixed(2)}%</div>
-                      </div>
-                      <div style={{ textAlign: "right" }}>
-                        <div style={{ fontFamily: F.mono, fontSize: 14, color: C.grey }}>{signed(accrued)}</div>
-                        <Pill kind="linen">Pending</Pill>
-                      </div>
-                    </div>
-                    {PAYOUTS.map((p) => (
-                      <div key={p.m} style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderTop: "1px solid " + C.linen }}>
-                        <div>
-                          <div style={{ fontSize: 14, fontWeight: 500 }}>{p.m}</div>
-                          <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>Paid {p.paid}, {p.rate.toFixed(2)}%</div>
-                        </div>
-                        <div style={{ fontFamily: F.mono, fontSize: 14, color: C.cashLine }}>{signed(p.amt)}</div>
-                      </div>
-                    ))}
-                  </Card>
-                </div>
-              </div>
-              {tallFrame ? (
-                  <div className="mkz-actions" style={{ display: "flex", gap: 10, maxWidth: 360 }}>
-                    <Btn label="Deposit" primary onClick={() => openModal("Deposit")} />
-                    <Btn label="Withdraw" onClick={() => openModal("Withdraw")} />
-                  </div>
-                ) : null}
-              </div>
-            )}
             </div>
 
             {/* activity */}
             {notes ? (
               <Note n="4">
-                One shared Activity list for portfolio and cash. "View all" would open the existing /activity page.
+                Portfolio Activity list. "View all" would open the existing /activity page.
               </Note>
             ) : null}
             <Card>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
                 <span style={labelStyle}>Activity</span>
-                <div className="mkz-segwrap" style={{ minWidth: 220, maxWidth: "100%" }}>
-                  <Seg tall fit label="Activity filter" options={["All", "Portfolio", "Cash"]} value={filter} onChange={(v) => setFilter(v as Filter)} />
-                </div>
               </div>
               {activityRows.length === 0 ? (
-                <div style={{ padding: "18px 0", borderTop: "1px solid " + C.linen, textAlign: "center", fontSize: 13.5, color: C.grey }}>{filter === "All" ? "No activity yet." : "No " + filter.toLowerCase() + " activity yet."}</div>
+                <div style={{ padding: "18px 0", borderTop: "1px solid " + C.linen, textAlign: "center", fontSize: 13.5, color: C.grey }}>No activity yet.</div>
               ) : null}
-              {activityRows.map((t) => (
-                <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderTop: "1px solid " + C.linen }}>
-                  <div style={{ width: 36, height: 36, borderRadius: 10, background: t.kinds.length > 1 ? C.linen : t.kinds[0] === "Cash" ? "rgba(212,162,26,0.2)" : "rgba(43,76,140,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: F.mono, fontSize: 12, fontWeight: 600, color: t.kinds.length > 1 ? C.grey : t.kinds[0] === "Cash" ? C.ochreText : C.blueLine, flex: "0 0 auto" }}>
-                    {t.kinds.length > 1 ? "C\u2192P" : t.kinds[0] === "Cash" ? "C" : "P"}
-                  </div>
+              {activityRows.map((t) => {
+                const open = openAct === t.id;
+                const groups = (t.legs || []).reduce<Record<string, TxLeg[]>>((acc, leg) => {
+                  (acc[leg.action] ||= []).push(leg);
+                  return acc;
+                }, {});
+                const order: TxAction[] = ["Added", "Dropped", "Increased", "Decreased", "Deposited", "Withdrawn", "Received", "Sold", "Bought"];
+                return (
+                <div key={t.id} style={{ borderTop: "1px solid " + C.linen }}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={"mkz-act-" + t.id}
+                    onClick={() => setOpenAct(open ? null : t.id)}
+                    style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "11px 0", border: "none", background: "transparent", cursor: "pointer", textAlign: "left", color: "inherit", font: "inherit", borderRadius: 2 }}
+                  >
+                  {t.title === "Rewards" ? (
+                    <div style={{ width: 36, height: 36, borderRadius: 10, background: "rgba(212,162,26,0.18)", display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto" }}>
+                      <AirdropMark size={22} />
+                    </div>
+                  ) : (
+                    <div style={{ width: 36, height: 36, borderRadius: 10, background: "rgba(43,76,140,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: F.mono, fontSize: 12, fontWeight: 600, color: C.blueLine, flex: "0 0 auto" }}>
+                      P
+                    </div>
+                  )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 500 }}>{t.title}</div>
                     <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>{t.tag}, {t.sub}</div>
                   </div>
                   <div style={{ textAlign: "right" }}>
-                    <div style={{ fontFamily: F.mono, fontSize: 13.5, color: t.amount === null || t.transfer ? C.grey : t.interest ? C.cashLine : t.flow ? C.ink : tone(t.amount) }}>{t.amount === null ? "No cash flow" : t.transfer ? "\u2212" + usd(t.amount) + " moved to Portfolio" : signed(t.amount)}</div>
+                    <div style={{ fontFamily: F.mono, fontSize: 13.5, color: t.amount === null || t.transfer ? C.grey : t.flow ? C.ink : tone(t.amount) }}>{t.amount === null ? "No cash flow" : t.transfer ? "+" + usd(t.amount) : signed(t.amount)}</div>
                     <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>{dateOf(t.h)}</div>
                   </div>
+                  </button>
+                  {open ? (
+                    <div id={"mkz-act-" + t.id} style={{ padding: "0 0 12px 48px" }}>
+                      {t.note ? <div style={{ fontSize: 12.5, color: C.grey, lineHeight: 1.45, marginBottom: 8 }}>{t.note}</div> : null}
+                      {order.filter((k) => groups[k] && groups[k].length > 0).map((k) => (
+                        <div key={k} style={{ marginTop: 8 }}>
+                          <div style={{ ...labelStyle, marginBottom: 4 }}>{k}</div>
+                          {groups[k].map((leg, i) => (
+                            <div key={leg.id + k + i} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0" }}>
+                              <HoldingLogo id={leg.id} name={leg.name} size={20} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 13.5, fontWeight: 500 }}>{leg.name}</div>
+                                {leg.fromPct !== undefined && leg.toPct !== undefined ? (
+                                  <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>{leg.fromPct.toFixed(1)}% → {leg.toPct.toFixed(1)}%</div>
+                                ) : null}
+                              </div>
+                              <div style={{ fontFamily: F.mono, fontSize: 13, color: tone(leg.amount) }}>{signed(leg.amount)}</div>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-              ))}
+                );
+              })}
               <button type="button" style={{ display: "flex", alignItems: "center", width: "100%", minHeight: 44, border: "none", borderTop: "1px solid var(--mkz-outline)", background: "transparent", padding: 0, fontFamily: F.mono, fontSize: 12, color: C.blueLine, cursor: "pointer", textAlign: "left" }}>View all activity</button>
             </Card>
 
@@ -2939,12 +2971,12 @@ function App() {
 
       {modal ? (
         <div className={"mkz-modalwrap" + (tallFrame ? " mkz-modalwrap-tall" : "")} onClick={closeModal} style={{ ...(tallFrame ? { top: modalTop } : {}), visibility: modalReady ? "visible" : "hidden" }}>
-          <div ref={modalRef} className={"mkz-modal" + (modal === "Balance" ? " mkz-modal-bal" : " mkz-modal-dw")} role="dialog" aria-modal="true" aria-labelledby="mkz-modal-title" tabIndex={-1} onClick={(e) => e.stopPropagation()} onKeyDown={onModalKey} style={{ background: C.paper, borderRadius: 22, padding: 20, ...(tallFrame && modalMaxH ? { maxHeight: modalMaxH } : {}) }}>
+          <div ref={modalRef} className={"mkz-modal" + (modal === "Rebalance" ? " mkz-modal-bal" : " mkz-modal-dw")} role="dialog" aria-modal="true" aria-labelledby="mkz-modal-title" tabIndex={-1} onClick={(e) => e.stopPropagation()} onKeyDown={onModalKey} style={{ background: C.paper, borderRadius: 22, padding: 20, ...(tallFrame && modalMaxH ? { maxHeight: modalMaxH } : {}) }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span id="mkz-modal-title" style={{ fontFamily: F.head, fontSize: 24, fontWeight: 500 }}>{modal}</span>
               <button type="button" onClick={closeModal} aria-label={"Close " + modal.toLowerCase() + " dialog"} style={{ minWidth: 44, minHeight: 44, border: "none", background: "transparent", fontFamily: F.mono, fontSize: 12, color: C.grey, cursor: "pointer" }}>Close</button>
             </div>
-            {modal === "Balance" ? (
+            {modal === "Rebalance" ? (
               <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: "1 1 auto" }}>
                 <div className="mkz-balscroll" style={{ overflowY: "auto", minHeight: 0, flex: "1 1 auto", overscrollBehavior: "contain" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
@@ -2960,6 +2992,7 @@ function App() {
                   </div>
                   {balTrades.map((h) => (
                     <div key={h.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "5px 0", borderTop: "1px solid " + C.linen, minHeight: 40 }}>
+                      <HoldingLogo id={h.id} name={h.name} size={22} />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: 14, fontWeight: 500 }}>{h.name}</div>
                         <div style={{ fontFamily: F.mono, fontSize: 12, color: C.grey }}>{h.actual.toFixed(1)}% / {h.target.toFixed(1)}%</div>
@@ -2994,21 +3027,17 @@ function App() {
                   {sent ? <div ref={balStatusRef} role="status" tabIndex={-1} style={{ fontFamily: F.mono, fontSize: 12, color: C.ochreText, outline: "none" }}>Prototype only. No trades were made.</div> : null}
                   <div className="mkz-modalactions" style={{ display: "flex", gap: 10, marginTop: 10 }}>
                     <Btn label="Cancel" onClick={closeModal} />
-                    {sent ? <Btn label="Done" primary onClick={closeModal} /> : <Btn label="Confirm balance" primary disabled={balTrades.length === 0} onClick={() => setSent(true)} />}
+                    {sent ? <Btn label="Done" primary onClick={closeModal} /> : <Btn label="Confirm rebalance" primary disabled={balTrades.length === 0} onClick={() => { setHoldings(holdings.map((h) => { const row = balAfter.find((x) => x.id === h.id); return row ? { ...h, actual: Number(row.after.toFixed(1)) } : h; }).filter((h) => h.target > 0 || h.actual >= 0.05)); setSent(true); }} />}
                   </div>
                 </div>
               </div>
             ) : (
             <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: "1 1 auto" }}>
             <div style={{ overflowY: "auto", minHeight: 0, flex: "1 1 auto", overscrollBehavior: "contain" }}>
-            <div style={{ ...labelStyle, margin: "12px 0 6px" }}>{modal === "Deposit" ? "Deposit to" : "Withdraw from"}</div>
-            <Seg fit label={modal === "Deposit" ? "Deposit to" : "Withdraw from"} options={["Portfolio", "Cash"]} value={target} onChange={setTarget} />
-            <div style={{ fontSize: 12.5, color: C.grey, margin: "10px 0 0", lineHeight: 1.45 }}>
-              {target === "Cash"
-                ? "Cash earns the example stablecoin rate and can be withdrawn anytime."
-                : modal === "Deposit"
-                  ? "Your deposit is split across your target weights."
-                  : "Assets are sold back to stablecoin in line with your weights (illustrative)."}
+            <div style={{ fontSize: 12.5, color: C.grey, margin: "12px 0 0", lineHeight: 1.45 }}>
+              {modal === "Deposit"
+                ? "Your deposit is split across your target weights."
+                : "Assets are sold back to stablecoin in line with your weights (illustrative)."}
             </div>
             <div style={{ ...labelStyle, margin: "16px 0 6px", display: "flex", justifyContent: "space-between", gap: 8 }}>
               <label htmlFor="mkz-amt">Amount (USD stablecoin)</label>
@@ -3028,12 +3057,12 @@ function App() {
             {amtError !== "" ? <div id="mkz-amt-err" role="alert" style={{ fontFamily: F.mono, fontSize: 12, color: C.neg, marginTop: 6 }}>{amtError}</div> : null}
             <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
               {["100", "500", "1000"].map((v) => (
-                <button type="button" key={v} onClick={() => setAmountText(v)} style={{ minHeight: 44, minWidth: 56, border: "1px solid " + C.stone, background: "transparent", borderRadius: 999, padding: "6px 14px", fontFamily: F.mono, fontSize: 12, cursor: "pointer", color: C.ink }}>
+                <button type="button" key={v} onClick={() => setAmountText(v)} style={{ minHeight: 44, minWidth: 56, border: "1px solid " + C.stone, background: "transparent", borderRadius: 2, padding: "6px 14px", fontFamily: F.mono, fontSize: 12, cursor: "pointer", color: C.ink }}>
                   {"$" + (v === "1000" ? "1,000" : v)}
                 </button>
               ))}
               {modal === "Withdraw" ? (
-                <button type="button" onClick={() => setAmountText(available.toFixed(2))} style={{ minHeight: 44, minWidth: 56, border: "1px solid " + C.stone, background: "transparent", borderRadius: 999, padding: "6px 14px", fontFamily: F.mono, fontSize: 12, cursor: "pointer", color: C.ink }}>
+                <button type="button" onClick={() => setAmountText(available.toFixed(2))} style={{ minHeight: 44, minWidth: 56, border: "1px solid " + C.stone, background: "transparent", borderRadius: 2, padding: "6px 14px", fontFamily: F.mono, fontSize: 12, cursor: "pointer", color: C.ink }}>
                   All
                 </button>
               ) : null}
@@ -3042,8 +3071,8 @@ function App() {
             {resultText !== "" ? <div style={{ fontFamily: F.mono, fontSize: 13, color: C.ink, marginTop: 4 }}>{resultText}</div> : null}
             <div style={{ fontSize: 12.5, color: C.grey, margin: "12px 0 0", lineHeight: 1.45 }}>
               {modal === "Deposit"
-                ? "From your connected wallet, on Solana." + (target === "Cash" ? " Interest starts accruing the same day." : "")
-                : "To your connected wallet, on Solana." + (target === "Cash" ? " Accrued interest for the month stays and is paid on the 1st." : "")}
+                ? "From your connected wallet, on Solana."
+                : "To your connected wallet, on Solana."}
             </div>
             {sent ? <div style={{ fontFamily: F.mono, fontSize: 12, color: C.ochreText, marginTop: 12 }}>Prototype only. Nothing was sent.</div> : null}
             </div>
@@ -3086,9 +3115,41 @@ const NAV_CSS =
   ".dv-nav button[aria-selected=true]{color:#141414;border-bottom-color:#2b4c8c}" +
   ".dv-dark .dv-nav button[aria-selected=true]{color:#f4f1ea;border-bottom-color:#8fb0f0}" +
   ".dv-nav button:focus-visible{outline:2px solid #2b4c8c;outline-offset:2px}.dv-dark .dv-nav button:focus-visible{outline-color:#7fa3e8}";
+const HOLDING_ASSET: Record<string, string | null> = {
+  SOL: "SOL",
+  BTC: "WBTC",
+  ETH: "WETH",
+  NVDAx: "NVDAX",
+  AAPLx: null,
+  "T-BILL": null,
+  GOLD: "XAUT0",
+  USDC: "USDC",
+  MU: "MU",
+  SPYx: "SPYX",
+  QQQx: "QQQX",
+  ZEC: "ZEC",
+  GOOGLx: "GOOGLX",
+  SPCX: "SPCX",
+  AAVE: "AAVE",
+  mSol: "MSOL",
+  Hype: "HYPE",
+  RKLB: "RKLB",
+  SQQQ: "SQQQ",
+  LINK: "LINK",
+  QUBT: "QUBT",
+  UNI: "UNI",
+  xORCA: "XORCA",
+  JUP: "JUP",
+  STONK: "STONK",
+  SGOVx: null,
+  SLVx: null,
+};
+
 export default function DevPreview() {
   const theme = useGrokTheme();
   const [tab, setTab] = useState<Tab>("account");
+  const [openTicker, setOpenTicker] = useState<string | null>(null);
+  const [fromPortfolio, setFromPortfolio] = useState(false);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const first = useRef(true);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -3113,8 +3174,25 @@ export default function DevPreview() {
     else if (e.key === "End") n = TABS.length - 1;
     if (n < 0) return;
     e.preventDefault();
+    setOpenTicker(null);
+    setFromPortfolio(false);
     setTab(TABS[n]);
     tabRefs.current[TABS[n]]?.focus();
+  };
+  const goTab = (next: Tab) => {
+    setOpenTicker(null);
+    setFromPortfolio(false);
+    setTab(next);
+  };
+  const openHoldingAsset = (holdingId: string) => {
+    setOpenTicker(HOLDING_ASSET[holdingId] ?? null);
+    setFromPortfolio(true);
+    setTab("assets");
+  };
+  const backToPortfolio = () => {
+    setOpenTicker(null);
+    setFromPortfolio(false);
+    setTab("account");
   };
   return (
     <div className={theme.kind === "dark" ? "dv-dark" : ""}>
@@ -3123,7 +3201,7 @@ export default function DevPreview() {
         <div className={"dv-wrap" + (fade ? " dv-fade" : "")}><div className="dv-nav" ref={rowRef}>
         <div className="dv-tabs" role="tablist" aria-label="Main">
           {NAV_ITEMS.filter((n) => n.tab).map((n) => (
-            <button key={n.label} ref={(el: HTMLButtonElement | null) => { tabRefs.current[n.tab as string] = el; }} type="button" role="tab" id={"dv-tab-" + n.tab} tabIndex={tab === n.tab ? 0 : -1} onKeyDown={onTabKey} aria-selected={tab === n.tab} aria-controls="dv-panel" onClick={() => setTab(n.tab as Tab)}>{n.label}</button>
+            <button key={n.label} ref={(el: HTMLButtonElement | null) => { tabRefs.current[n.tab as string] = el; }} type="button" role="tab" id={"dv-tab-" + n.tab} tabIndex={tab === n.tab ? 0 : -1} onKeyDown={onTabKey} aria-selected={tab === n.tab} aria-controls="dv-panel" onClick={() => goTab(n.tab as Tab)}>{n.label}</button>
           ))}
         </div>
         <div className="dv-more" role="group" aria-label="More">
@@ -3132,9 +3210,9 @@ export default function DevPreview() {
         </div></div>
       </div>
       <div id="dv-panel" role="tabpanel" aria-labelledby={"dv-tab-" + tab}>
-        {tab === "account" && <AccountView />}
+        <div hidden={tab !== "account"}><AccountView onOpenAsset={openHoldingAsset} /></div>
         {tab === "leaderboard" && <LeaderboardView />}
-        {tab === "assets" && <AssetsView />}
+        {tab === "assets" && <AssetsView openTicker={openTicker} fromPortfolio={fromPortfolio} onBackToPortfolio={backToPortfolio} />}
       </div>
     </div>
   );

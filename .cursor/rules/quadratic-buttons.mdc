@@ -1,0 +1,13 @@
+---
+description: Keep all buttons square-cornered like the Assets section
+alwaysApply: true
+---
+
+# Quadratic buttons
+
+All buttons use square corners, matching the Assets section (`border-radius: 2px`).
+
+- Apply this to action buttons, segmented controls, range chips, amount chips, and icon buttons.
+- Keep the same square radius on button tracks such as `.mkz-seg` and `.mkz-pv`.
+- Do not use pill (`999px`) or large rounded (`12px`) corners on buttons.
+- Avatars, chart dots, progress bars, and cards are not buttons and keep their existing shapes.
